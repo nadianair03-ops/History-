@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced History Revision</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #f0f2f5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .glass-card { background: rgba(255, 255, 255, 0.95); border: 1px solid rgba(0,0,0,0.1); backdrop-filter: blur(10px); }
+        .timer-bar { transition: width 1s linear; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- SETTINGS SCREEN -->
+    <div id="settings-screen" class="max-w-md w-full glass-card rounded-2xl p-8 shadow-2xl">
+        <h1 class="text-3xl font-black text-slate-800 mb-6 text-center">History Revision Settings</h1>
+        <label class="block text-sm font-bold text-slate-600 mb-2">Select Time Limit per Question:</label>
+        <select id="time-select" class="w-full p-3 rounded-lg border-2 border-slate-200 mb-8 outline-none focus:border-blue-500">
+            <option value="10">10 Seconds (Expert)</option>
+            <option value="15" selected>15 Seconds (Standard)</option>
+            <option value="30">30 Seconds (Relaxed)</option>
+        </select>
+        <button onclick="startGame()" class="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg transition-transform active:scale-95">
+            START CHALLENGE
+        </button>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="max-w-2xl w-full glass-card rounded-2xl p-8 shadow-2xl hidden">
+        <div class="flex justify-between items-center mb-4">
+            <span id="progress-text" class="font-bold text-slate-500">Word 1/24</span>
+            <span id="timer-text" class="font-mono font-bold text-red-500">00s</span>
+        </div>
+        
+        <div class="w-full bg-slate-200 rounded-full h-2 mb-8 overflow-hidden">
+            <div id="timer-visual" class="timer-bar bg-blue-500 h-full" style="width: 100%"></div>
+        </div>
+
+        <!-- STEP 1: SPELLING -->
+        <div id="spelling-box" class="mb-8">
+            <h2 class="text-lg font-semibold text-slate-500 mb-4 uppercase tracking-widest">Step 1: Choose the Correct Spelling</h2>
+            <div id="spelling-options" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- STEP 2: MEANING -->
+        <div id="meaning-box" class="opacity-30 pointer-events-none transition-opacity duration-500">
+            <h2 class="text-lg font-semibold text-slate-500 mb-4 uppercase tracking-widest">Step 2: Choose the Correct Meaning</h2>
+            <div id="meaning-options" class="grid grid-cols-1 gap-3"></div>
+        </div>
+
+        <div id="feedback" class="mt-6 p-4 rounded-lg font-bold text-center hidden"></div>
+    </div>
+
+    <!-- RESULT SCREEN -->
+    <div id="result-screen" class="max-w-md w-full glass-card rounded-2xl p-8 shadow-2xl hidden text-center">
+        <h1 class="text-4xl font-black text-slate-800 mb-2">Finished!</h1>
+        <p id="final-score" class="text-xl text-slate-600 mb-8"></p>
+        <button onclick="location.reload()" class="w-full py-4 bg-slate-800 text-white font-bold rounded-xl hover:bg-slate-900 transition">Play Again</button>
+    </div>
+
+    <script>
+        const rawData = [
+            { w: "Century", d: ["Centuary", "Sentury"], m: "A period of 100 years." },
+            { w: "Inference", d: ["Inferance", "Inferrence"], m: "A conclusion reached on the basis of evidence and reasoning." },
+            { w: "Reliable", d: ["Relyable", "Reliabley"], m: "Consistently good in quality or performance; able to be trusted." },
+            { w: "Provenance", d: ["Provinance", "Provenence"], m: "The place of origin or earliest known history of something." },
+            { w: "Primary sources", d: ["Primery sources", "Primary sourses"], m: "Immediate, first-hand accounts of a topic from the time." },
+            { w: "Secondary sources", d: ["Secondery sources", "Secoundary sources"], m: "Information created later by someone who did not experience events first-hand." },
+            { w: "Artefact", d: ["Artifact", "Artefackt"], m: "An object made by a human being of historical interest." },
+            { w: "Anachronism", d: ["Anacronism", "Annachronism"], m: "Something that is placed in the wrong time period." },
+            { w: "Plebeians", d: ["Plebians", "Pleabians"], m: "A commoner or member of the lower social classes in ancient Rome." }
+        ];
+
+        let gameQueue = [];
+        let currentIndex = 0;
+        let score = 0;
+        let timerLimit = 15;
+        let timeLeft = 15;
+        let timerInterval;
+        let selectedSpelling = null;
+
+        function shuffle(array) {
+            return array.sort(() => Math.random() - 0.5);
+        }
+
+        function startGame() {
+            timerLimit = parseInt(document.getElementById('time-select').value);
+            document.getElementById('settings-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            
+            // Shuffle data to ensure no back-to-back repetitions of the same word
+            gameQueue = shuffle([...rawData]);
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            clearInterval(timerInterval);
+            const word = gameQueue[currentIndex];
+            selectedSpelling = null;
+            timeLeft = timerLimit;
+
+            // Reset UI
+            document.getElementById('progress-text').textContent = `Word ${currentIndex + 1}/${gameQueue.length}`;
+            document.getElementById('feedback').classList.add('hidden');
+            document.getElementById('meaning-box').classList.add('opacity-30', 'pointer-events-none');
+            
+            // Load Spellings
+            const spellings = shuffle([word.w, ...word.d]);
+            const sContainer = document.getElementById('spelling-options');
+            sContainer.innerHTML = '';
+            spellings.forEach(s => {
+                const btn = document.createElement('button');
+                btn.className = "p-3 border-2 border-slate-200 rounded-lg font-bold hover:bg-slate-50 transition";
+                btn.textContent = s;
+                btn.onclick = () => selectSpelling(s, word.w, btn);
+                sContainer.appendChild(btn);
+            });
+
+            // Load Meanings (1 correct + 2 random decoys from other words)
+            const otherMeanings = rawData.filter(i => i.w !== word.w).map(i => i.m);
+            const randomMeanings = shuffle(otherMeanings).slice(0, 2);
+            const meanings = shuffle([word.m, ...randomMeanings]);
+            
+            const mContainer = document.getElementById('meaning-options');
+            mContainer.innerHTML = '';
+            meanings.forEach(m => {
+                const btn = document.createElement('button');
+                btn.className = "p-4 border-2 border-slate-200 rounded-lg text-left hover:bg-slate-50 transition";
+                btn.textContent = m;
+                btn.onclick = () => selectMeaning(m, word.m, btn);
+                mContainer.appendChild(btn);
+            });
+
+            startTimer();
+        }
+
+        function startTimer() {
+            const visual = document.getElementById('timer-visual');
+            const text = document.getElementById('timer-text');
+            
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                text.textContent = `${timeLeft}s`;
+                visual.style.width = `${(timeLeft / timerLimit) * 100}%`;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    handleFailure("Time's up!");
+                }
+            }, 1000);
+        }
+
+        function selectSpelling(choice, correct, btn) {
+            const buttons = document.querySelectorAll('#spelling-options button');
+            buttons.forEach(b => b.classList.remove('border-blue-500', 'bg-blue-50'));
+            
+            if (choice === correct) {
+                btn.classList.add('border-green-500', 'bg-green-50');
+                selectedSpelling = choice;
+                document.getElementById('meaning-box').classList.remove('opacity-30', 'pointer-events-none');
+            } else {
+                btn.classList.add('border-red-500', 'bg-red-50');
+                handleFailure("Wrong spelling!");
+            }
+        }
+
+        function selectMeaning(choice, correct, btn) {
+            if (!selectedSpelling) return;
+            clearInterval(timerInterval);
+
+            if (choice === correct) {
+                btn.classList.add('border-green-500', 'bg-green-50');
+                score++;
+                showFeedback(true, "Perfect!");
+            } else {
+                btn.classList.add('border-red-500', 'bg-red-50');
+                handleFailure("Wrong meaning!");
+            }
+        }
+
+        function handleFailure(msg) {
+            clearInterval(timerInterval);
+            const word = gameQueue[currentIndex];
+            showFeedback(false, `${msg} Correct: ${word.w}`);
+        }
+
+        function showFeedback(isCorrect, msg) {
+            const f = document.getElementById('feedback');
+            f.textContent = msg;
+            f.className = `mt-6 p-4 rounded-lg font-bold text-center ${isCorrect ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`;
+            f.classList.remove('hidden');
+
+            setTimeout(() => {
+                currentIndex++;
+                if (currentIndex < gameQueue.length) loadQuestion();
+                else showResults();
+            }, 2000);
+        }
+
+        function showResults() {
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').textContent = `Score: ${score} / ${gameQueue.length}`;
+        }
+    </script>
+</body>
+</html>
